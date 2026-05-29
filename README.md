@@ -8,13 +8,12 @@
 
 ## Usage
 ### New
-Use `New` to construct a key from a base name plus optional segments. Segments appear before the base name, separated by the provided separator byte.
+Use `New` to construct a key from a base name plus optional segments. Segments appear before the base name. By default, keys use `'.'` as the separator.
 
 ```go
 // user.id
 userKey := keys.New(
     "id",
-    '.',
     keys.WithSegments("user"),
 )
 
@@ -24,23 +23,31 @@ fmt.Println(userKey) // user.id
 Empty segments are skipped by `WithSegments`, and if both segments and base are empty, the result is an empty string.
 
 ```go
-fmt.Println(keys.New("", '.', keys.WithSegments("", ""))) // ""
-fmt.Println(keys.New("field", '.', keys.WithSegments("", ""))) // field
+fmt.Println(keys.New("", keys.WithSegments("", ""))) // ""
+fmt.Println(keys.New("field", keys.WithSegments("", ""))) // field
 ```
 
 ### WithSegments
-`WithSegments` accepts segments only; the separator is defined once in `New` or `Factory`.
+`WithSegments` accepts segments only. Empty segments are ignored.
 
 ```go
-key := keys.New("field", '-', keys.WithSegments("one", "two"))
+key := keys.New("field", keys.WithSegments("one", "two"))
+fmt.Println(key) // one.two.field
+```
+
+### WithSeparator
+Use `WithSeparator` to override the default `'.'` separator once for the entire key.
+
+```go
+key := keys.New("field", keys.WithSegments("one", "two"), keys.WithSeparator('-'))
 fmt.Println(key) // one-two-field
 ```
 
 ### Factory
-`Factory` returns a constructor function bound to specific segments and a separator.
+`Factory` returns a constructor function bound to specific options.
 
 ```go
-userKey := keys.Factory('.', keys.WithSegments("user"))
+userKey := keys.Factory(keys.WithSegments("user"))
 
 idKey := userKey("id")
 emailKey := userKey("email")
@@ -52,9 +59,51 @@ fmt.Println(emailKey) // user.email
 You can combine multiple options; each option appends segments in order:
 
 ```go
-k := keys.New("field", '.', keys.WithSegments("one"), keys.WithSegments("two", "three"))
+k := keys.New("field", keys.WithSegments("one"), keys.WithSegments("two", "three"))
 fmt.Println(k) // one.two.three.field
 ```
+
+## Migration note
+If you are upgrading from an earlier version of `keys`, note that the separator is no longer passed as a positional argument to `New` or `Factory`.
+
+- `'.'` is now the default separator.
+- Use `WithSeparator(...)` when you want a non-dot separator.
+- `WithSegments(...)` now only accepts segments.
+
+### `New`
+
+Old API:
+
+```go
+key := keys.New("id", '.', keys.WithSegments("user"))
+key := keys.New("id", '-', keys.WithSegments("http", "request"))
+```
+
+New API:
+
+```go
+key := keys.New("id", keys.WithSegments("user"))
+key := keys.New("id", keys.WithSegments("http", "request"), keys.WithSeparator('-'))
+```
+
+### `Factory`
+
+Old API:
+
+```go
+userKey := keys.Factory('.', keys.WithSegments("user"))
+metricKey := keys.Factory('_', keys.WithSegments("db", "query"))
+```
+
+New API:
+
+```go
+userKey := keys.Factory(keys.WithSegments("user"))
+metricKey := keys.Factory(keys.WithSegments("db", "query"), keys.WithSeparator('_'))
+```
+
+### Why this changed
+This keeps separator configuration in one place, makes `'.'` the ergonomic default for common structured-key use cases, and keeps option-based customization consistent across both `New` and `Factory`.
 
 ## Use Cases
 ### Structured error keys (errorc)
@@ -62,14 +111,14 @@ If you are building structured error keys (for example in `github.com/ygrebnov/e
 
 ```go
 // errorc-style key: auth.user.not_found
-errKey := keys.New("not_found", '.', keys.WithSegments("auth", "user"))
+errKey := keys.New("not_found", keys.WithSegments("auth", "user"))
 fmt.Println(errKey) // auth.user.not_found
 ```
 
 You can also build a factory for a subsystem to keep keys consistent:
 
 ```go
-authKey := keys.Factory('.', keys.WithSegments("auth"))
+authKey := keys.Factory(keys.WithSegments("auth"))
 
 fmt.Println(authKey("invalid_token")) // auth.invalid_token
 fmt.Println(authKey("not_found"))     // auth.not_found
@@ -80,8 +129,15 @@ Use `keys` to standardize structured logging field names.
 
 ```go
 // log field key: http.request.id
-fieldKey := keys.New("id", '.', keys.WithSegments("http", "request"))
+fieldKey := keys.New("id", keys.WithSegments("http", "request"))
 logger.WithField(string(fieldKey), requestID).Info("request received")
+```
+
+When a system prefers a different naming convention, override the separator explicitly:
+
+```go
+metricKey := keys.New("duration_ms", keys.WithSegments("db", "query"), keys.WithSeparator('_'))
+fmt.Println(metricKey) // db_query_duration_ms
 ```
 
 ### Other applications
@@ -91,7 +147,10 @@ logger.WithField(string(fieldKey), requestID).Info("request received")
 
 ## FAQ
 ### Why does `WithSegments` not take a separator?
-The separator is defined once in `New`/`Factory` to keep configuration minimal and consistent.
+Because the separator is configured once for the whole key. By default it is `'.'`, and you can override it with `WithSeparator(...)` when needed.
+
+### Why is `'.'` the default separator?
+Dot-separated names are a common convention for structured logging fields, error keys, metrics, config namespaces, and tracing attributes.
 
 ### Are empty segments allowed?
 Yes. Empty segments are skipped, so `WithSegments("", "user")` behaves the same as `WithSegments("user")`.
@@ -100,7 +159,12 @@ Yes. Empty segments are skipped, so `WithSegments("", "user")` behaves the same 
 The resulting key is an empty string.
 
 ### Can I use a non-dot separator?
-Yes. Any byte value can be used as the separator, such as `'-'` or `'_'`.
+Yes. Use `WithSeparator(...)` to override the default separator for a key or factory.
+
+```go
+httpHeaderKey := keys.New("request_id", keys.WithSegments("http", "header"), keys.WithSeparator('-'))
+fmt.Println(httpHeaderKey) // http-header-request_id
+```
 
 ## Testing
 Run unit tests:

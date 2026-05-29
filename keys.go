@@ -2,30 +2,35 @@ package keys
 
 import "unsafe"
 
+const defaultSeparator byte = '.'
+
 // Key is a type alias for string used as a key in context fields.
 type Key string
 
 // Segment is a type alias for string used to define segments in keys.
 type Segment string
 
-// Option defines a function that modifies the byte representation of an identifier.
-type Option func(byte, []byte) []byte
+type config struct {
+	separator byte
+	segments  []Segment
+}
 
-// WithSegments appends segments that will appear before name,
-// each separated by the separator provided to New/Factory.
+// Option defines a function that modifies key construction behavior.
+type Option func(*config)
+
+// WithSeparator overrides the default separator used between segments and
+// between the segment prefix and the base name.
+func WithSeparator(separator byte) Option {
+	return func(cfg *config) {
+		cfg.separator = separator
+	}
+}
+
+// WithSegments appends segments that will appear before name.
 // Empty segments are skipped.
 func WithSegments(segments ...Segment) Option {
-	return func(s byte, b []byte) []byte {
-		for _, seg := range segments {
-			if len(seg) == 0 {
-				continue
-			}
-			if len(b) > 0 {
-				b = append(b, s)
-			}
-			b = append(b, []byte(seg)...)
-		}
-		return b
+	return func(cfg *config) {
+		cfg.segments = append(cfg.segments, segments...)
 	}
 }
 
@@ -37,22 +42,33 @@ func WithSegments(segments ...Segment) Option {
 // where segments are provided via options and `name` is the
 // base argument. For example:
 //
-//	New("user", '.', WithSegments("org", "id"))
+//	New("user", WithSegments("org", "id"))
 //
 // produces:
 //
 //	org.id.user
-func New(name string, separator byte, opts ...Option) Key {
+func New(name string, opts ...Option) Key {
+	cfg := config{separator: defaultSeparator}
+	for _, opt := range opts {
+		opt(&cfg)
+	}
+
 	// Start with an empty buffer for segments.
 	k := make([]byte, 0, len(name))
-	for _, opt := range opts {
-		k = opt(separator, k)
+	for _, seg := range cfg.segments {
+		if len(seg) == 0 {
+			continue
+		}
+		if len(k) > 0 {
+			k = append(k, cfg.separator)
+		}
+		k = append(k, []byte(seg)...)
 	}
 
 	// Append the base name with a separator if we already have a prefix.
 	if len(name) > 0 {
 		if len(k) > 0 {
-			k = append(k, separator)
+			k = append(k, cfg.separator)
 		}
 		k = append(k, name...)
 	}
@@ -73,11 +89,11 @@ func New(name string, separator byte, opts ...Option) Key {
 //
 // For example:
 //
-//	databaseUserFactory := Factory('.', WithSegments("database", "user"))
+//	databaseUserFactory := Factory(WithSegments("database", "user"))
 //	databaseUserIDKey := databaseUserFactory("id")
 //	// databaseUserIDKey == "database.user.id"
-func Factory(separator byte, opts ...Option) func(name string) Key {
+func Factory(opts ...Option) func(name string) Key {
 	return func(name string) Key {
-		return New(name, separator, opts...)
+		return New(name, opts...)
 	}
 }
