@@ -6,22 +6,26 @@
 // with optional segments.
 //
 // The [New] function builds a key from a base name plus optional segments.
-// Segments form a prefix, and the base name is appended last. Empty segments
-// are skipped.
+// Segments form a prefix, and the base name is appended last. By default,
+// segments are joined with '.'. Empty segments are skipped.
 //
 //	// database.user.id
-//	databaseUserIDKey := New("id", '.', WithSegments("database", "user"))
+//	databaseUserIDKey := New("id", WithSegments("database", "user"))
 //
-// The [WithSegments] option appends segments before the base name. It accepts
-// segments only; the separator is defined once in [New] or [Factory].
+// The [WithSegments] option appends segments before the base name.
 //
-//	key := New("field", '-', WithSegments("one", "two"))
+//	key := New("field", WithSegments("one", "two"))
+//	// key == "one.two.field"
+//
+// Use [WithSeparator] to override the default separator for the entire key.
+//
+//	key := New("field", WithSegments("one", "two"), WithSeparator('-'))
 //	// key == "one-two-field"
 //
 // When many keys share the same segments, [Factory] can pre-bind them and
 // return a constructor function:
 //
-//	userKeyFactory := Factory('.', WithSegments("user"))
+//	userKeyFactory := Factory(WithSegments("user"))
 //	userIDKey := userKeyFactory("id")
 //	userEmailKey := userKeyFactory("email")
 //	// userIDKey == "user.id"

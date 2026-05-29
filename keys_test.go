@@ -76,9 +76,9 @@ func TestNew(t *testing.T) {
 	for _, tt := range tests {
 		tt := tt
 		t.Run(tt.name, func(t *testing.T) {
-			got := New(tt.base, '.', tt.opts...)
+			got := New(tt.base, tt.opts...)
 			if got != tt.want {
-				t.Fatalf("New(%q, '.', ...) = %q, want %q", tt.base, got, tt.want)
+				t.Fatalf("New(%q, ...) = %q, want %q", tt.base, got, tt.want)
 			}
 		})
 	}
@@ -125,11 +125,24 @@ func TestNew_DifferentSeparators(t *testing.T) {
 	for _, tt := range tests {
 		tt := tt
 		t.Run(tt.name, func(t *testing.T) {
-			got := New(tt.base, tt.separator, WithSegments(tt.segments...))
+			got := New(tt.base, WithSeparator(tt.separator), WithSegments(tt.segments...))
 			if got != tt.want {
-				t.Fatalf("New(%q, %q, ...) = %q, want %q", tt.base, tt.separator, got, tt.want)
+				t.Fatalf("New(%q, WithSeparator(%q), ...) = %q, want %q", tt.base, tt.separator, got, tt.want)
 			}
 		})
+	}
+}
+
+func TestNew_WithSeparatorOrderIndependence(t *testing.T) {
+	gotBefore := New("field", WithSeparator('-'), WithSegments("one", "two"))
+	gotAfter := New("field", WithSegments("one", "two"), WithSeparator('-'))
+	want := Key("one-two-field")
+
+	if gotBefore != want {
+		t.Fatalf("New with separator before segments = %q, want %q", gotBefore, want)
+	}
+	if gotAfter != want {
+		t.Fatalf("New with separator after segments = %q, want %q", gotAfter, want)
 	}
 }
 
@@ -210,10 +223,10 @@ func TestFactory(t *testing.T) {
 	for _, tt := range tests {
 		tt := tt
 		t.Run(tt.name, func(t *testing.T) {
-			factory := Factory('.', WithSegments(tt.segments...))
+			factory := Factory(WithSegments(tt.segments...))
 			got := factory(tt.base)
 			if got != tt.want {
-				t.Fatalf("Factory('.', %v)(%q) = %q, want %q", tt.segments, tt.base, got, tt.want)
+				t.Fatalf("Factory(%v)(%q) = %q, want %q", tt.segments, tt.base, got, tt.want)
 			}
 		})
 	}
@@ -246,19 +259,32 @@ func TestFactory_DifferentSeparators(t *testing.T) {
 	for _, tt := range tests {
 		tt := tt
 		t.Run(tt.name, func(t *testing.T) {
-			factory := Factory(tt.separator, WithSegments(tt.segments...))
+			factory := Factory(WithSeparator(tt.separator), WithSegments(tt.segments...))
 			got := factory(tt.base)
 			if got != tt.want {
-				t.Fatalf("Factory(%q, %v)(%q) = %q, want %q", tt.separator, tt.segments, tt.base, got, tt.want)
+				t.Fatalf("Factory(WithSeparator(%q), %v)(%q) = %q, want %q", tt.separator, tt.segments, tt.base, got, tt.want)
 			}
 		})
+	}
+}
+
+func TestFactory_WithSeparatorOrderIndependence(t *testing.T) {
+	factoryBefore := Factory(WithSeparator('_'), WithSegments("user", "id"))
+	factoryAfter := Factory(WithSegments("user", "id"), WithSeparator('_'))
+	want := Key("user_id_field")
+
+	if got := factoryBefore("field"); got != want {
+		t.Fatalf("Factory with separator before segments = %q, want %q", got, want)
+	}
+	if got := factoryAfter("field"); got != want {
+		t.Fatalf("Factory with separator after segments = %q, want %q", got, want)
 	}
 }
 
 func TestNew_Property(t *testing.T) {
 	prop := func(separator byte, base string, segments []string) bool {
 		want := buildExpected(base, separator, segments)
-		got := New(base, separator, WithSegments(toSegments(segments)...))
+		got := New(base, WithSegments(toSegments(segments)...), WithSeparator(separator))
 		return got == Key(want)
 	}
 
@@ -270,7 +296,7 @@ func TestNew_Property(t *testing.T) {
 func TestFactory_Property(t *testing.T) {
 	prop := func(separator byte, base string, segments []string) bool {
 		want := buildExpected(base, separator, segments)
-		factory := Factory(separator, WithSegments(toSegments(segments)...))
+		factory := Factory(WithSegments(toSegments(segments)...), WithSeparator(separator))
 		got := factory(base)
 		return got == Key(want)
 	}
@@ -288,9 +314,9 @@ func FuzzNew(f *testing.F) {
 	f.Fuzz(func(t *testing.T, separator byte, base string, segmentsRaw string) {
 		segments := parseSegments(segmentsRaw, 20)
 		want := buildExpected(base, separator, segments)
-		got := New(base, separator, WithSegments(toSegments(segments)...))
+		got := New(base, WithSegments(toSegments(segments)...), WithSeparator(separator))
 		if got != Key(want) {
-			t.Fatalf("New(%q, %q, ...) = %q, want %q", base, separator, got, want)
+			t.Fatalf("New(%q, WithSeparator(%q), ...) = %q, want %q", base, separator, got, want)
 		}
 	})
 }
@@ -302,10 +328,10 @@ func FuzzFactory(f *testing.F) {
 	f.Fuzz(func(t *testing.T, separator byte, base string, segmentsRaw string) {
 		segments := parseSegments(segmentsRaw, 20)
 		want := buildExpected(base, separator, segments)
-		factory := Factory(separator, WithSegments(toSegments(segments)...))
+		factory := Factory(WithSegments(toSegments(segments)...), WithSeparator(separator))
 		got := factory(base)
 		if got != Key(want) {
-			t.Fatalf("Factory(%q, ...)(%q) = %q, want %q", separator, base, got, want)
+			t.Fatalf("Factory(WithSeparator(%q), ...)(%q) = %q, want %q", separator, base, got, want)
 		}
 	})
 }
